@@ -73,6 +73,7 @@ class DropService : Service() {
 
     companion object {
         fun start(c: Context) {
+            if (c.phone.hub.isEmpty()) return
             runCatching { ContextCompat.startForegroundService(c, Intent(c, DropService::class.java)) }
         }
     }

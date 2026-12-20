@@ -43,17 +43,32 @@ class Phone(private val app: Context) : Platform {
         private set
     @Volatile var onChange: ((Snapshot) -> Unit)? = null
 
-    val hub = BuildConfig.HUB
+    /** Empty until the user enters it, unless the app was built for one server. */
+    var hub by mutableStateOf(prefs.getString("hub", null) ?: BuildConfig.HUB)
+        private set
 
     init { File(app.cacheDir, "out").deleteRecursively() } // copies from a previous run
 
-    val engine = Engine(hub, this, ::tailscaleAddress)
+    @Volatile var engine = Engine(hub, this, ::tailscaleAddress)
+        private set
 
     init {
         app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = engine.kick(false)
         })
-        engine.start()
+        if (hub.isEmpty()) state = Snapshot(problem = "Open Drop and enter your server's address first")
+        else engine.start()
+    }
+
+    /** Returns false if [typed] is not an address. */
+    fun useHub(typed: String): Boolean {
+        val url = hubAddress(typed) ?: return false
+        prefs.edit { putString("hub", url) }
+        engine.close()
+        state = Snapshot()
+        hub = url
+        engine = Engine(url, this, ::tailscaleAddress).also { it.start() }
+        return true
     }
 
     override fun changed(s: Snapshot) {

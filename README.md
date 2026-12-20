@@ -19,27 +19,33 @@ This is a young personal project. Expect rough edges.
 
 - An always-on x86-64 Linux machine on your tailnet, with systemd, for the hub
 - Go 1.27 or newer
-- For the Android app: JDK 21, Gradle 9.5 or newer, and the Android SDK
-  (`ANDROID_HOME` set)
+- Only to build the Android app yourself: JDK 21, Gradle 9.5 or newer, and the
+  Android SDK (`ANDROID_HOME` set)
 
 ## Set up
 
 On the server:
 
-    ./deploy.sh 1
+    ./deploy.sh
 
-This builds everything, creates your own app signing key the first time, and
-starts the hub as a user service on port 8484 of the machine's Tailscale
+This starts the hub as a user service on port 8484 of the machine's Tailscale
 address. No root needed. Run `loginctl enable-linger` once so it keeps running
-after you log out. Leave out the `1` to skip the Android app.
-
-**Back up `~/.local/share/drop-keys`.** Without it, updating the app means
-uninstalling it first. Never commit it.
+after you log out.
 
 Then open `http://<server's Tailscale IP>:8484` on each device and follow
-"Set up another device". On Linux with Nautilus, also run:
+"Set up another device". The Android app comes from this repository's
+[releases](https://github.com/AbdullahSoulat/drop/releases/latest) and asks for
+your server's address the first time. On Linux with Nautilus, also run:
 
     curl -fsS http://<server's Tailscale IP>:8484/dl/nautilus.sh | sh
+
+### Building the app yourself
+
+`./deploy.sh 1` also builds the Android app with your server's address built in,
+and the hub then serves that instead. The first build creates your own signing
+key. **Back up `~/.local/share/drop-keys`:** without it, updating the app means
+uninstalling it first. Never commit it. Moving between your own build and the
+released one also means uninstalling first, because the keys differ.
 
 ## Use
 

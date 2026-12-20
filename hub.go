@@ -328,6 +328,11 @@ func (h *hub) handler() http.Handler {
 	})
 	on("GET /dl/{name}", func(w http.ResponseWriter, r *http.Request, _ node) error {
 		name := filepath.Base(r.PathValue("name"))
+		if _, err := os.Stat(filepath.Join(h.dist, name)); name == "drop.apk" && err != nil {
+			// This hub has not built its own app, so offer the public one.
+			http.Redirect(w, r, "https://github.com/AbdullahSoulat/drop/releases/latest/download/drop.apk", http.StatusFound)
+			return nil
+		}
 		if strings.HasSuffix(name, ".apk") {
 			w.Header().Set("Content-Type", "application/vnd.android.package-archive")
 			w.Header().Set("Content-Disposition", `attachment; filename="drop.apk"`)

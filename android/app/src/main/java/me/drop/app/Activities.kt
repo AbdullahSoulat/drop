@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
@@ -89,6 +90,12 @@ class MainActivity : ComponentActivity() {
             DropTheme {
                 val s = phone.state
                 var renaming by remember { mutableStateOf(false) }
+                var server by remember { mutableStateOf(false) }
+                if (server || phone.hub.isEmpty()) {
+                    BackHandler(server) { server = false }
+                    Setup(phone.hub) { typed -> phone.useHub(typed).also { if (it) { server = false; DropService.start(this) } } }
+                    return@DropTheme
+                }
                 val cards = remember(resumed, s.appVersion) { cards(s) }
                 Home(s, cards, { Notes.isLink(it.text) || (it.to == s.me?.id && it.files.size == 1 && phone.savedFile(it.id) != null) }, Actions(
                     device = { target = it.id }, rename = { renaming = true },
@@ -99,6 +106,7 @@ class MainActivity : ComponentActivity() {
                         else phone.savedFile(t.id)?.let { tryOpen(Notes.view(it, contentResolver.getType(it))) }
                     },
                     copy = { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Drop", it.text)) },
+                    server = { server = true },
                 ))
                 s.others.firstOrNull { it.id == target }?.let { d ->
                     ModalBottomSheet({ target = null }) {

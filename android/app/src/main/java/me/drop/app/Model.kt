@@ -1,5 +1,6 @@
 package me.drop.app
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,4 +58,13 @@ fun timeLeft(s: Double) = when {
     s < 60 -> "${s.toInt() + 1} s left"
     s < 3600 -> "${(s / 60).toInt() + 1} min left"
     else -> "%.1f h left".format(s / 3600)
+}
+
+/** Turns what someone types for their server into a base URL, or null if it cannot be one. */
+fun hubAddress(typed: String): String? {
+    val s = typed.trim()
+    val url = (if ("://" in s) s else "http://$s").toHttpUrlOrNull() ?: return null
+    val named = Regex("://[^/]*:\\d+(/|$)").containsMatchIn(if ("://" in s) s else "http://$s")
+    val port = if (named || url.isHttps) url.port else 8484
+    return url.newBuilder().username("").password("").port(port).encodedPath("/").query(null).fragment(null).build().toString().trimEnd('/')
 }

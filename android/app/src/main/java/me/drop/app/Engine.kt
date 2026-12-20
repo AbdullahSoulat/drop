@@ -95,9 +95,11 @@ class Engine(
 
     val busy get() = synchronized(lock) { outgoing.isNotEmpty() || incoming.isNotEmpty() }
 
+    private fun publish() { if (!closed) platform.changed(snap) }
+
     private fun update(f: (Snapshot) -> Snapshot) = synchronized(lock) {
         snap = f(snap)
-        platform.changed(snap)
+        publish()
     }
 
     // --- hub connection ---
@@ -233,7 +235,7 @@ class Engine(
                 outgoing.remove(t.id)
                 platform.sending = outgoing.keys.toSet()
                 out.close()
-                platform.changed(snap)
+                publish()
             }
         } else if (t.relay && out.upload == null) {
             val job = Job().also { out.upload = it }
@@ -296,7 +298,7 @@ class Engine(
                 val cancelled = synchronized(lock) { snap.transfers.firstOrNull { it.id == t.id }?.let { it.over && it.state != "delivered" } ?: false }
                 if (cancelled || e is DiskError || e is HubError) platform.discard(t.id, t.files.size)
             } finally {
-                synchronized(lock) { incoming.remove(t.id); platform.changed(snap) }
+                synchronized(lock) { incoming.remove(t.id); publish() }
             }
         }
     }

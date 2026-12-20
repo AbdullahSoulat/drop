@@ -60,4 +60,36 @@ class ScreenTest {
     }
 
     @Test fun compose() = shot("compose") { Surface(Modifier.fillMaxWidth()) { ComposeSheet(s.devices[1], {}, {}, {}) } }
+
+    @Test fun setup() {
+        var saved = ""
+        shot("setup") { Setup("") { saved = it; hubAddress(it) != null } }
+        rule.onNodeWithText("Connect").assertIsNotEnabled()
+        rule.onNode(hasSetTextAction()).performTextInput("not an address")
+        rule.onNodeWithText("Connect").performClick()
+        rule.onNodeWithText("That is not a valid address").assertExists()
+        rule.onNode(hasSetTextAction()).performTextReplacement("my-server")
+        rule.onNodeWithText("Connect").performClick()
+        assertEquals("my-server", saved)
+    }
+
+    @Test fun addresses() {
+        for ((typed, want) in mapOf(
+            "100.64.0.1" to "http://100.64.0.1:8484", " my-server:9000/ " to "http://my-server:9000", "http://vps/x?y#z" to "http://vps:8484",
+            "http://vps:80" to "http://vps" /* 80 is the default */, "https://vps.example.ts.net" to "https://vps.example.ts.net", "two words" to null, "" to null, "ftp://vps" to null,
+        )) assertEquals(typed, want, hubAddress(typed))
+    }
+
+    /** The whole app, starting without a server as the public build does. */
+    @Test @Config(application = App::class) fun firstLaunch() {
+        val c = androidx.test.core.app.ApplicationProvider.getApplicationContext<App>()
+        assertEquals("", c.phone.hub)
+        androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java).use {
+            rule.onNode(hasSetTextAction()).performTextInput("127.0.0.1:1")
+            rule.onNodeWithText("Connect").performClick()
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("Change server address").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals("http://127.0.0.1:1", c.phone.hub)
+        }
+        assertEquals("remembered after a restart", "http://127.0.0.1:1", Phone(c).hub)
+    }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
@@ -37,7 +39,7 @@ class Card(val text: String, val button: String, val onClick: () -> Unit)
 
 class Actions(
     val device: (Device) -> Unit = {}, val rename: () -> Unit = {}, val cancel: (Transfer) -> Unit = {}, val clear: (Transfer) -> Unit = {},
-    val open: (Transfer) -> Unit = {}, val copy: (Transfer) -> Unit = {},
+    val open: (Transfer) -> Unit = {}, val copy: (Transfer) -> Unit = {}, val server: () -> Unit = {},
 )
 
 @Composable
@@ -51,7 +53,12 @@ fun Home(s: Snapshot, cards: List<Card>, canOpen: (Transfer) -> Boolean, act: Ac
                         s.me?.let { TextButton(act.rename) { Text(it.name) } }
                     }
                 }
-                if (!s.connected) item { Text(s.problem ?: "Connecting…", color = if (s.problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (!s.connected) item {
+                    Column {
+                        Text(s.problem ?: "Connecting…", color = if (s.problem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (s.problem != null) TextButton(act.server, contentPadding = PaddingValues(vertical = 8.dp)) { Text("Change server address") }
+                    }
+                }
                 items(cards) { c ->
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -119,6 +126,25 @@ fun TransferRow(t: Transfer, mine: Boolean, canOpen: Boolean, act: Actions) {
                 if (t.text.isNotEmpty()) TextButton({ act.copy(t) }) { Text("Copy") }
                 if (canOpen) TextButton({ act.open(t) }) { Text("Open") }
                 if (t.over) TextButton({ act.clear(t) }) { Text("Clear") } else TextButton({ act.cancel(t) }) { Text("Cancel") }
+            }
+        }
+    }
+}
+
+/** First launch: which server to use. [save] returns false for something that is not an address. */
+@Composable
+fun Setup(current: String, save: (String) -> Boolean) {
+    var typed by remember { mutableStateOf(current) }
+    var wrong by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding(), Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("Drop", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+                Text("Enter the Tailscale address of the server where you run the Drop hub.")
+                OutlinedTextField(typed, { typed = it; wrong = false }, Modifier.fillMaxWidth(), label = { Text("Server address") }, singleLine = true, isError = wrong,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    supportingText = { Text(if (wrong) "That is not a valid address" else "For example my-server or 100.64.0.1") })
+                Button({ wrong = !save(typed) }, Modifier.align(Alignment.End), enabled = typed.isNotBlank()) { Text("Connect") }
             }
         }
     }
