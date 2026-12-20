@@ -1,0 +1,6 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="me.drop.app.ShareActivity">
+        <data android:mimeType="*/*" />
+        <category android:name="me.drop.app.DEVICE" />
+    </share-target>
+</shortcuts>

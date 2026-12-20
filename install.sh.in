@@ -1,0 +1,28 @@
+#!/bin/sh
+# Installs the drop command and a background receiver for this user.
+set -eu
+HUB=@HUB@
+[ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || { echo "This build is for 64-bit Intel/AMD Linux only." >&2; exit 1; }
+BIN="$HOME/.local/bin"; CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+mkdir -p "$BIN" "$CONF/drop" "$CONF/systemd/user"
+curl -fsS "$HUB/dl/drop-linux-amd64" -o "$BIN/drop.new"
+chmod 755 "$BIN/drop.new"; mv "$BIN/drop.new" "$BIN/drop"
+echo "$HUB" > "$CONF/drop/hub"
+cat > "$CONF/systemd/user/drop.service" <<UNIT
+[Unit]
+Description=Drop file receiver
+
+[Service]
+ExecStart=%h/.local/bin/drop agent
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable drop.service
+systemctl --user restart drop.service
+echo "Done. Incoming files go to your Downloads folder."
+echo "Send with: drop FILE DEVICE      See devices: drop devices"
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "Add $BIN to your PATH to use the drop command." ;; esac

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b6e5f'/%3E%3Cpath d='M16 7v12m-5-5 5 5 5-5M9 24h14' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#111514);--card:light-dark(#fff,#1a201e);--ink:light-dark(#16201d,#e7eeeb);--dim:light-dark(#5c6b66,#95a5a0);--line:light-dark(#dde4e1,#2b3431);--go:light-dark(#0b6e5f,#5fd0ba);--go-ink:light-dark(#fff,#06231d);--tint:light-dark(#e0f1ed,#18332d);--bad:light-dark(#b3261e,#ff9d94)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:28px 16px 60px}
+header{display:flex;align-items:baseline;gap:12px;margin-bottom:22px}
+h1{font-size:26px;margin:0;letter-spacing:-.02em}
+h2{font-size:15px;margin:30px 0 10px;color:var(--dim);font-weight:600}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 16px;background:var(--go);color:var(--go-ink);cursor:pointer;text-decoration:none;display:inline-block;white-space:nowrap}
+button.quiet,.btn.quiet{background:transparent;color:var(--go);padding:8px 10px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#me{margin-left:auto}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.tile{text-align:left;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:14px;padding:16px;font-weight:400;white-space:normal;min-height:92px}
+.tile b{display:block;font-size:17px;overflow-wrap:anywhere}
+.tile span{color:var(--dim);font-size:14px}
+.tile.on span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:9px;background:var(--go);margin-right:6px}
+.tile[aria-pressed=true],.tile.over{border-color:var(--go);background:var(--tint)}
+#send{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+textarea{width:100%;font:inherit;color:inherit;background:transparent;border:0;resize:vertical;min-height:52px;outline:0}
+#send div{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}
+#hint{color:var(--dim);font-size:14px;margin-right:auto}
+.t{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:8px}
+.top{display:flex;gap:10px;align-items:center}
+.top>div{flex:1;min-width:0}
+.name{font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap;max-height:9em;overflow:auto}
+.sub{color:var(--dim);font-size:14px}
+.ok{color:var(--go)}.bad{color:var(--bad)}
+progress{width:100%;height:6px;margin-top:10px;display:block;appearance:none;border:0;border-radius:6px;overflow:hidden;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--go)}
+progress::-moz-progress-bar{background:var(--go)}
+.dls{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.dls .btn{font-size:14px;padding:7px 12px;white-space:normal;overflow-wrap:anywhere}
+details{margin-top:34px;color:var(--dim)}summary{cursor:pointer;font-weight:600}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;color:var(--ink);font-size:14px}
+#msg{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;max-width:90vw}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Drop</h1><span class="sub" id="link" role="status">Connecting…</span><button class="quiet" id="me" hidden></button></header>
+<div id="tiles"></div>
+<p class="sub" id="none" hidden>No other devices yet. Set one up below and it shows up here.</p>
+<form id="send">
+<textarea id="text" aria-label="Text or link" placeholder="Type or paste text, a link, or a file"></textarea>
+<div><span id="hint"></span><button type="button" class="quiet" id="pick">Choose files</button><button id="go">Send text</button></div>
+<input type="file" id="file" multiple hidden>
+</form>
+<h2 id="hist" hidden>Transfers</h2>
+<div id="list"></div>
+<details id="setup"><summary>Set up another device</summary>
+<p><b>Android:</b> open this page on the device with Tailscale on, then <a href="/dl/drop.apk">download the app</a> and install it.</p>
+<p><b>Linux:</b> run this. It installs the <code>drop</code> command and saves incoming files to Downloads.</p>
+<pre id="inst"></pre>
+</details>
+</main>
+<div id="msg" role="alert" hidden></div>
+<script>
+const $=id=>document.getElementById(id), H={'X-Drop':'1'};
+let devices=[], ts=new Map(), to=null, jobs=new Map(), rates=new Map();
+$('inst').textContent=`curl -fsS ${location.origin}/dl/install.sh | sh`;
+const me=()=>devices.find(d=>d.self);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const size=n=>{const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1000&&i<4){n/=1000;i++}return (i&&n<10?n.toFixed(1):Math.round(n))+' '+u[i]};
+const over=t=>['delivered','cancelled','failed'].includes(t.state);
+let mt;function say(s){$('msg').textContent=s;$('msg').hidden=false;clearTimeout(mt);mt=setTimeout(()=>$('msg').hidden=true,5000)}
+async function api(method,path,body){
+  const r=await fetch(path,{method,headers:H,body:body&&JSON.stringify(body)});
+  if(!r.ok)throw Error((await r.text()).trim()||'Request failed');
+  return r.json();
+}
+const act=(method,path,body)=>api(method,path,body).catch(e=>say(e.message));
+
+function drawDevices(){
+  const others=devices.filter(d=>!d.self);
+  if(!others.some(d=>d.id===to))to=others.length===1?others[0].id:null;
+  $('none').hidden=others.length>0;
+  if(!others.length)$('setup').open=true;
+  $('tiles').replaceChildren(...others.map(d=>{
+    const b=el('button','tile'+(d.online?' on':''));b.type='button';
+    b.setAttribute('aria-pressed',d.id===to);
+    b.append(el('b','',d.name),el('span','',d.online?'Online':'Offline, gets it later'));
+    b.onclick=()=>{to=d.id;drawDevices();if(!$('text').value.trim())$('file').click()};
+    b.ondragover=e=>{e.preventDefault();b.classList.add('over')};
+    b.ondragleave=()=>b.classList.remove('over');
+    b.ondrop=e=>{e.preventDefault();e.stopPropagation();b.classList.remove('over');to=d.id;drawDevices();dropped(e.dataTransfer)};
+    return b}));
+  const d=others.find(d=>d.id===to);
+  $('hint').textContent=d?'To '+d.name:others.length?'Pick a device above':'';
+  const m=me();$('me').hidden=!m;if(m)$('me').textContent=m.name;
+}
+function speed(t,n){
+  const now=performance.now(),r=rates.get(t.id);
+  if(!r||n<r.n){rates.set(t.id,{n,at:now,v:0});return 0}
+  if(now-r.at>700){const v=(n-r.n)/(now-r.at)*1000;r.v=r.v?r.v*.6+v*.4:v;r.n=n;r.at=now}
+  return r.v;
+}
+const left=s=>s<60?Math.ceil(s)+' s left':s<3600?Math.ceil(s/60)+' min left':(s/3600).toFixed(1)+' h left';
+function draw(t){
+  const mine=me()&&t.from===me().id, e=el('div','t'), top=el('div','top'), l=el('div');
+  const total=t.files.reduce((a,f)=>a+f.size,0), hub=t.files.reduce((a,f)=>a+f.hub,0), got=t.files.reduce((a,f)=>a+f.got,0);
+  const name=t.text||(t.files.length===1?t.files[0].name:`${t.files[0].name} and ${t.files.length-1} more`);
+  const n=got||hub, who=mine?t.toName:t.fromName;
+  let s={waiting:mine?`Starting, to ${who}`:`Starting, from ${who}`,
+    uploading:mine?`Uploading to the VPS for ${who}`:`Coming from ${who}`,
+    receiving:mine?`${who} is receiving`:`Receiving from ${who}`,
+    stored:mine?(t.text?`Waiting for ${who}`:`Uploaded. Waiting for ${who}`):`From ${who}`,
+    delivered:mine?`Delivered to ${who}`:`Received from ${who}`,
+    cancelled:`Cancelled, ${mine?'to':'from'} ${who}`,failed:t.error||'Failed'}[t.state];
+  if(total)s+=' · '+size(total);
+  if(['uploading','receiving'].includes(t.state)){const v=speed(t,n);if(v>1)s+=` · ${size(v)}/s · ${left((total-n)/v)}`}
+  if(over(t)){rates.delete(t.id);s+=' · '+new Date(t.finished).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'})}
+  l.append(el('div','name',name),el('div','sub'+(t.state==='delivered'?' ok':t.state==='failed'?' bad':''),(t.state==='delivered'?'✓ ':'')+s));
+  top.append(l);
+  if(t.text){const c=el('button','quiet','Copy');c.onclick=()=>copy(t.text);top.append(c);
+    if(/^https?:\/\/\S+$/.test(t.text)){const a=el('a','btn quiet','Open');a.href=t.text;a.target='_blank';a.rel='noreferrer';top.append(a)}}
+  const x=el('button','quiet',over(t)?'Clear':'Cancel');
+  x.onclick=()=>over(t)?act('DELETE','/api/transfers/'+t.id).then(r=>{if(r){ts.delete(t.id);drawList()}}):act('POST',`/api/transfers/${t.id}/cancel`);
+  top.append(x);e.append(top);
+  if(!over(t)&&total&&(n||mine)&&t.state!=='stored'){const p=el('progress');p.max=total;p.value=n;p.setAttribute('aria-label',s);e.append(p)}
+  if(!over(t)&&!mine&&t.files.length){
+    const d=el('div','dls');
+    t.files.forEach((f,i)=>{if(f.got<f.size||!f.size){const a=el('a','btn','Save '+f.name);a.href=`/api/transfers/${t.id}/files/${i}?dl=1`;a.onclick=()=>{if(!t.relay)act('POST',`/api/transfers/${t.id}/relay`)};d.append(a)}});
+    e.append(d);
+  }
+  return e;
+}
+function drawList(){
+  const all=[...ts.values()].sort((a,b)=>b.created-a.created);
+  $('hist').hidden=!all.length;
+  $('list').replaceChildren(...all.map(draw));
+}
+let raf;const later=()=>{raf??=requestAnimationFrame(()=>{raf=null;drawList()})};
+function copy(s){
+  const a=el('textarea');a.value=s;a.style.position='fixed';a.style.opacity=0;document.body.append(a);a.select();
+  say(document.execCommand('copy')?'Copied':'Could not copy');a.remove();
+}
+
+// Uploads resume from what the hub already has.
+async function upload(t,files){
+  for(let i=0;i<files.length;i++){
+    let have=t.files[i].hub,wait=1000;
+    while(have<files[i].size){
+      const r=await new Promise(done=>{
+        const x=new XMLHttpRequest();
+        x.open('PUT',`/api/transfers/${t.id}/files/${i}?offset=${have}`);x.setRequestHeader('X-Drop','1');
+        x.onloadend=()=>done(x);x.send(files[i].slice(have));jobs.set(t.id,x);
+      });
+      if(r.status===200)break;
+      if([403,404,409].includes(r.status))return;
+      if(r.status===507){act('POST',`/api/transfers/${t.id}/cancel`,{error:'The VPS is full'});return}
+      const h=r.getResponseHeader('X-Have');if(h!=null&&+h!==have){have=+h;wait=0}
+      await new Promise(f=>setTimeout(f,wait));wait=Math.min((wait||500)*2,20000);
+    }
+  }
+}
+async function sendFiles(files){
+  files=[...files];if(!files.length)return;
+  if(!to)return say('Pick a device first');
+  try{
+    const t=await api('POST','/api/transfers',{to,files:files.map(f=>({name:f.name,size:f.size,mime:f.type}))});
+    ts.set(t.id,t);drawList();jobs.set(t.id,null);
+    await upload(t,files);jobs.delete(t.id);
+  }catch(e){say(e.message)}
+}
+async function dropped(d){
+  const items=[...d.items].filter(i=>i.kind==='file');
+  if(items.some(i=>i.webkitGetAsEntry?.()?.isDirectory))return say('Folders work with the drop command, or zip them first');
+  if(items.length)sendFiles(d.files);else{const s=d.getData('text/uri-list')||d.getData('text/plain');if(s)$('text').value=s}
+}
+$('pick').onclick=()=>to?$('file').click():say('Pick a device first');
+$('file').onchange=()=>{sendFiles($('file').files);$('file').value=''};
+$('send').onsubmit=async e=>{
+  e.preventDefault();const text=$('text').value.trim();
+  if(!text)return say('Type something to send, or choose files');
+  if(!to)return say('Pick a device first');
+  const t=await act('POST','/api/transfers',{to,text});if(t){$('text').value='';ts.set(t.id,t);drawList()}
+};
+$('text').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))$('send').requestSubmit()};
+$('text').onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();sendFiles(e.clipboardData.files)}};
+document.ondragover=e=>e.preventDefault();
+document.ondrop=e=>{e.preventDefault();dropped(e.dataTransfer)};
+$('me').onclick=()=>{const n=prompt('Name of this device',me().name);if(n)act('POST','/api/me',{name:n})};
+window.onbeforeunload=e=>{if(jobs.size)e.preventDefault()};
+
+// Text that reached an open, visible page counts as delivered.
+function seen(){if(document.visibilityState==='visible')for(const t of ts.values())if(t.text&&!over(t)&&me()?.id===t.to)act('POST',`/api/transfers/${t.id}/done`)}
+document.onvisibilitychange=seen;
+const es=new EventSource('/api/events?kind=web');
+es.onopen=()=>$('link').textContent='';
+es.onerror=()=>$('link').textContent='Reconnecting… is Tailscale on?';
+es.addEventListener('state',e=>{const s=JSON.parse(e.data);devices=s.devices;ts=new Map(s.transfers.map(t=>[t.id,t]));drawDevices();drawList();seen()});
+es.addEventListener('devices',e=>{devices=JSON.parse(e.data);drawDevices()});
+es.addEventListener('transfer',e=>{const t=JSON.parse(e.data);ts.set(t.id,t);later();seen()});
+</script>
+</body>
+</html>

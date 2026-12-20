@@ -1,0 +1,11 @@
+build/
+dist/
+android/.gradle/
+android/**/build/
+android/.kotlin/
+android/local.properties
+*.p12
+*.jks
+*.keystore
+signing.properties
+.env*

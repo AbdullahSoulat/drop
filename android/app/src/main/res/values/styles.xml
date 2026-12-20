@@ -1,0 +1,9 @@
+<resources>
+    <color name="brand">#0B6E5F</color>
+    <style name="Drop" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Drop.Share">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>
