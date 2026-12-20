@@ -80,3 +80,7 @@ number to also offer phones an app update. Tests:
     go test .
     go build -tags testhub -o build/testhub .
     cd android && DROP_TEST_HUB=$PWD/../build/testhub gradle testDebugUnitTest
+
+## License
+
+[MIT](LICENSE)
